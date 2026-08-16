@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>g — gravimeter</title>
+<style>
+  @font-face {
+    font-family: 'ui-mono';
+    src: local('SF Mono'), local('Menlo'), local('Consolas');
+  }
+
+  :root {
+    --bg: #0b0d0a;
+    --panel: #12150f;
+    --line: #2a2f22;
+    --phosphor: #b6ff5c;
+    --phosphor-dim: #5c7a3a;
+    --amber: #ffb347;
+    --paper: #e8e6d9;
+    --paper-dim: #8a8878;
+    --danger: #ff5c5c;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--paper);
+    font-family: 'ui-mono', 'SF Mono', Menlo, Consolas, monospace;
+    min-height: 100vh;
+    overscroll-behavior: none;
+  }
+
+  body {
+    background-image:
+      radial-gradient(ellipse at 50% -10%, rgba(182,255,92,0.06), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px);
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0;
+  }
+
+  .wrap {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 20px 18px 40px;
+    min-height: 100vh;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 12px;
+    margin-bottom: 22px;
+  }
+
+  .brand {
+    font-size: 13px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--paper-dim);
+  }
+  .brand b { color: var(--phosphor); font-weight: 600; }
+
+  .status-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--paper-dim);
+  }
+  .status-dot i {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--danger);
+    box-shadow: 0 0 6px var(--danger);
+  }
+  .status-dot.live i { background: var(--phosphor); box-shadow: 0 0 6px var(--phosphor); }
+
+  /* HERO READOUT */
+  .readout {
+    text-align: center;
+    padding: 28px 0 22px;
+    position: relative;
+  }
+
+  .readout .label {
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--paper-dim);
+    margin-bottom: 10px;
+  }
+
+  .readout .value {
+    font-size: 76px;
+    font-weight: 300;
+    line-height: 1;
+    color: var(--phosphor);
+    text-shadow: 0 0 18px rgba(182,255,92,0.35);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s ease;
+  }
+  .readout .value.settling { color: var(--amber); text-shadow: 0 0 18px rgba(255,179,71,0.35); }
+
+  .readout .unit {
+    font-size: 17px;
+    color: var(--paper-dim);
+    margin-top: 4px;
+  }
+
+  .readout .delta {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--paper-dim);
+  }
+  .readout .delta b { color: var(--paper); font-weight: 600; }
+
+  /* NEEDLE / STILLNESS METER */
+  .stillness {
+    margin: 0 auto 26px;
+    max-width: 340px;
+  }
+  .stillness .row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--paper-dim);
+    margin-bottom: 6px;
+  }
+  .track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .track .fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--phosphor), var(--phosphor));
+    transition: width 0.15s ease, background 0.3s ease;
+  }
+
+  /* VECTOR PANEL */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    margin-bottom: 14px;
+  }
+  .panel-title {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--paper-dim);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .axis-row {
+    display: grid;
+    grid-template-columns: 24px 1fr 90px;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .axis-row:last-child { border-bottom: none; }
+  .axis-name { color: var(--paper-dim); font-weight: 600; }
+  .axis-bar-track {
+    height: 4px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 2px;
+    position: relative;
+  }
+  .axis-bar-fill {
+    position: absolute;
+    top: 0; bottom: 0;
+    background: var(--phosphor-dim);
+    border-radius: 2px;
+  }
+  .axis-val {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--paper);
+  }
+
+  /* STATS GRID */
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 18px;
+  }
+  .stat {
+    background: var(--panel);
+    padding: 12px 14px;
+  }
+  .stat .k {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--paper-dim);
+    margin-bottom: 4px;
+  }
+  .stat .v {
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+    color: var(--paper);
+  }
+  .stat .v span { font-size: 12px; color: var(--paper-dim); }
+
+  /* BUTTONS */
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  button {
+    flex: 1;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 14px 10px;
+    border-radius: 3px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--paper);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:active { transform: scale(0.98); }
+  button.primary {
+    background: var(--phosphor);
+    color: #0b0d0a;
+    border-color: var(--phosphor);
+    font-weight: 700;
+  }
+  button.primary.active {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #1a0505;
+  }
+  button:disabled { opacity: 0.35; cursor: default; }
+
+  /* PERMISSION / START SCREEN */
+  .start-screen {
+    min-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 18px;
+    padding: 0 20px;
+  }
+  .start-screen .glyph {
+    font-size: 44px;
+    color: var(--phosphor);
+    text-shadow: 0 0 20px rgba(182,255,92,0.4);
+  }
+  .start-screen h1 {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    margin: 0;
+    color: var(--paper);
+  }
+  .start-screen p {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--paper-dim);
+    max-width: 320px;
+    margin: 0;
+  }
+  .start-screen button {
+    width: 220px;
+    padding: 16px;
+  }
+  .error-msg {
+    color: var(--danger);
+    font-size: 12px;
+    max-width: 300px;
+  }
+
+  footer {
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--paper-dim);
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  .hidden { display: none !important; }
+
+  /* subtle scanline flicker on the hero number when live */
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.96; }
+  }
+  .value.live { animation: flicker 3s infinite; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <!-- START / PERMISSION SCREEN -->
+  <div id="startScreen" class="start-screen">
+    <div class="glyph">g</div>
+    <h1>GRAVIMETER</h1>
+    <p>Measures local gravitational acceleration using your phone's accelerometer. Set the phone down on a flat, still surface for the most accurate reading.</p>
+    <button class="primary" id="startBtn">Enable Sensor</button>
+    <p class="error-msg hidden" id="errorMsg"></p>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="app" class="hidden">
+    <header>
+      <div class="brand"><b>g</b> · gravimeter</div>
+      <div class="status-dot" id="statusDot"><i></i><span id="statusText">idle</span></div>
+    </header>
+
+    <div class="readout">
+      <div class="label">measured gravity</div>
+      <div class="value live" id="gValue">—</div>
+      <div class="unit">m/s²</div>
+      <div class="delta">standard g = 9.80665 · <b id="gDelta">—</b></div>
+    </div>
+
+    <div class="stillness">
+      <div class="row"><span>hand jitter</span><span id="jitterLabel">—</span></div>
+      <div class="track"><div class="fill" id="jitterFill"></div></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="k">Running avg</div>
+        <div class="v" id="avgVal">—<span> m/s²</span></div>
+      </div>
+      <div class="stat">
+        <div class="k">Samples</div>
+        <div class="v" id="sampleCount">0</div>
+      </div>
+      <div class="stat">
+        <div class="k">Min / Max</div>
+        <div class="v" id="minMax">— / —</div>
+      </div>
+      <div class="stat">
+        <div class="k">Std dev (σ)</div>
+        <div class="v" id="stdDev">—</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">acceleration vector</div>
+      <div class="axis-row">
+        <div class="axis-name">X</div>
+        <div class="axis-bar-track"><div class="axis-bar-fill" id="barX"></div></div>
+        <div class="axis-val" id="valX">0.00</div>
+      </div>
+      <div class="axis-row">
+        <div class="axis-name">Y</div>
+        <div class="axis-bar-track"><div class="axis-bar-fill" id="barY"></div></div>
+        <div class="axis-val" id="valY">0.00</div>
+      </div>
+      <div class="axis-row">
+        <div class="axis-name">Z</div>
+        <div class="axis-bar-track"><div class="axis-bar-fill" id="barZ"></div></div>
+        <div class="axis-val" id="valZ">0.00</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="resetBtn">Reset avg</button>
+      <button class="primary" id="holdBtn">Hold reading</button>
+    </div>
+
+    <footer>OnePlus Nord 5 · includes gravity component</footer>
+  </div>
+
+</div>
+
+<script>
+(function() {
+  const startScreen = document.getElementById('startScreen');
+  const app = document.getElementById('app');
+  const startBtn = document.getElementById('startBtn');
+  const errorMsg = document.getElementById('errorMsg');
+
+  const gValue = document.getElementById('gValue');
+  const gDelta = document.getElementById('gDelta');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const jitterFill = document.getElementById('jitterFill');
+  const jitterLabel = document.getElementById('jitterLabel');
+  const avgVal = document.getElementById('avgVal');
+  const sampleCount = document.getElementById('sampleCount');
+  const minMax = document.getElementById('minMax');
+  const stdDev = document.getElementById('stdDev');
+  const barX = document.getElementById('barX');
+  const barY = document.getElementById('barY');
+  const barZ = document.getElementById('barZ');
+  const valX = document.getElementById('valX');
+  const valY = document.getElementById('valY');
+  const valZ = document.getElementById('valZ');
+  const resetBtn = document.getElementById('resetBtn');
+  const holdBtn = document.getElementById('holdBtn');
+
+  const STD_G = 9.80665;
+
+  let samples = [];       // rolling window for jitter/display smoothing
+  let allMagnitudes = []; // full session for running avg/min/max/stddev
+  let held = false;
+  let lastEventTime = 0;
+
+  function magnitude(x, y, z) {
+    return Math.sqrt(x*x + y*y + z*z);
+  }
+
+  function fmt(n, d) {
+    if (n === null || n === undefined || isNaN(n)) return '—';
+    return n.toFixed(d !== undefined ? d : 2);
+  }
+
+  function updateStats() {
+    const n = allMagnitudes.length;
+    sampleCount.textContent = n;
+    if (n === 0) return;
+
+    const sum = allMagnitudes.reduce((a,b) => a+b, 0);
+    const mean = sum / n;
+    const min = Math.min(...allMagnitudes);
+    const max = Math.max(...allMagnitudes);
+    const variance = allMagnitudes.reduce((a,b) => a + (b-mean)*(b-mean), 0) / n;
+    const sd = Math.sqrt(variance);
+
+    avgVal.innerHTML = fmt(mean) + '<span> m/s²</span>';
+    minMax.textContent = fmt(min,2) + ' / ' + fmt(max,2);
+    stdDev.textContent = '±' + fmt(sd, 3);
+  }
+
+  function handleMotion(e) {
+    if (held) return;
+
+    const now = performance.now();
+    lastEventTime = now;
+
+    // Prefer accelerationIncludingGravity; fall back gracefully
+    const acc = e.accelerationIncludingGravity;
+    if (!acc || acc.x === null) {
+      statusText.textContent = 'no gravity data';
+      return;
+    }
+
+    const x = acc.x, y = acc.y, z = acc.z;
+    const mag = magnitude(x, y, z);
+
+    // rolling window of last ~20 samples for jitter + smoothed display
+    samples.push({x, y, z, mag, t: now});
+    if (samples.length > 20) samples.shift();
+
+    allMagnitudes.push(mag);
+    if (allMagnitudes.length > 5000) allMagnitudes.shift(); // cap memory
+
+    // smoothed value = mean of rolling window
+    const smoothMag = samples.reduce((a,s) => a + s.mag, 0) / samples.length;
+
+    // jitter = std dev of rolling window (how much the reading is shaking)
+    const meanMag = smoothMag;
+    const variance = samples.reduce((a,s) => a + (s.mag - meanMag)*(s.mag - meanMag), 0) / samples.length;
+    const jitter = Math.sqrt(variance);
+
+    // display
+    gValue.textContent = fmt(smoothMag, 3);
+    const diff = smoothMag - STD_G;
+    gDelta.textContent = (diff >= 0 ? '+' : '') + fmt(diff, 3) + ' m/s²';
+
+    valX.textContent = fmt(x);
+    valY.textContent = fmt(y);
+    valZ.textContent = fmt(z);
+
+    const maxBar = 12; // roughly ±12 m/s² for bar scaling
+    setBar(barX, x, maxBar);
+    setBar(barY, y, maxBar);
+    setBar(barZ, z, maxBar);
+
+    // jitter meter: 0 = perfectly still, scale up to ~2.0 m/s² std dev = full red
+    const jitterPct = Math.min(100, (jitter / 2.0) * 100);
+    jitterFill.style.width = jitterPct + '%';
+    jitterFill.style.background = jitter < 0.05
+      ? 'linear-gradient(90deg, #b6ff5c, #b6ff5c)'
+      : jitter < 0.3
+        ? 'linear-gradient(90deg, #b6ff5c, #ffb347)'
+        : 'linear-gradient(90deg, #ffb347, #ff5c5c)';
+
+    if (jitter < 0.03) {
+      jitterLabel.textContent = 'still';
+      gValue.classList.remove('settling');
+    } else if (jitter < 0.3) {
+      jitterLabel.textContent = 'settling';
+      gValue.classList.add('settling');
+    } else {
+      jitterLabel.textContent = 'moving';
+      gValue.classList.add('settling');
+    }
+
+    updateStats();
+  }
+
+  function setBar(el, val, maxAbs) {
+    // bar fills from center outward
+    const pct = Math.min(100, Math.abs(val) / maxAbs * 100);
+    el.style.width = (pct/2) + '%';
+    if (val >= 0) {
+      el.style.left = '50%';
+      el.style.right = 'auto';
+    } else {
+      el.style.right = '50%';
+      el.style.left = 'auto';
+    }
+  }
+
+  let motionTimeout = null;
+  function watchdog() {
+    clearTimeout(motionTimeout);
+    motionTimeout = setTimeout(() => {
+      statusDot.classList.remove('live');
+      statusText.textContent = 'no signal';
+    }, 1500);
+  }
+
+  function markLive() {
+    statusDot.classList.add('live');
+    statusText.textContent = 'live';
+    watchdog();
+  }
+
+  function startListening() {
+    window.addEventListener('devicemotion', (e) => {
+      markLive();
+      handleMotion(e);
+    });
+    startScreen.classList.add('hidden');
+    app.classList.remove('hidden');
+  }
+
+  startBtn.addEventListener('click', async () => {
+    errorMsg.classList.add('hidden');
+    try {
+      if (typeof DeviceMotionEvent !== 'undefined' &&
+          typeof DeviceMotionEvent.requestPermission === 'function') {
+        // iOS-style permission gate (harmless no-op path on Android/OnePlus)
+        const result = await DeviceMotionEvent.requestPermission();
+        if (result === 'granted') {
+          startListening();
+        } else {
+          errorMsg.textContent = 'Motion permission denied. Enable it in your browser site settings and reload.';
+          errorMsg.classList.remove('hidden');
+        }
+      } else if (window.DeviceMotionEvent) {
+        // Android / most browsers: no explicit permission prompt needed
+        startListening();
+      } else {
+        errorMsg.textContent = 'This browser does not support motion sensors.';
+        errorMsg.classList.remove('hidden');
+      }
+    } catch (err) {
+      errorMsg.textContent = 'Could not access sensor: ' + err.message;
+      errorMsg.classList.remove('hidden');
+    }
+  });
+
+  resetBtn.addEventListener('click', () => {
+    allMagnitudes = [];
+    samples = [];
+    updateStats();
+    avgVal.innerHTML = '—<span> m/s²</span>';
+    minMax.textContent = '— / —';
+    stdDev.textContent = '—';
+  });
+
+  holdBtn.addEventListener('click', () => {
+    held = !held;
+    holdBtn.textContent = held ? 'Resume' : 'Hold reading';
+    holdBtn.classList.toggle('active', held);
+  });
+
+})();
+</script>
+
+</body>
+</html>
