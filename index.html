@@ -391,7 +391,7 @@
       <button class="primary" id="holdBtn">Hold reading</button>
     </div>
 
-    <footer>OnePlus Nord 5 · includes gravity component</footer>
+    <footer>Includes gravity component</footer>
   </div>
 
 </div>
@@ -565,7 +565,7 @@
     try {
       if (typeof DeviceMotionEvent !== 'undefined' &&
           typeof DeviceMotionEvent.requestPermission === 'function') {
-        // iOS-style permission gate (harmless no-op path on Android/OnePlus)
+        // iOS-style permission gate (harmless no-op path on Android)
         const result = await DeviceMotionEvent.requestPermission();
         if (result === 'granted') {
           startListening();
